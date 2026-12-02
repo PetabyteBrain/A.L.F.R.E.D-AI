@@ -9,4 +9,4 @@ resources:
   - service.yaml
 images:
   - name: ghcr.io/petabytebrain/alfred
-    newTag: 5649a68701e8916734aee168540bc5a66cb67615
+    newTag: 277811295c4a43c295b133cb7a41727257e9d836
