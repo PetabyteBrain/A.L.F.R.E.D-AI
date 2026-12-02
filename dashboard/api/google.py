@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict
 
 from orchestrator import db, google_calendar
+from orchestrator.config import settings
 from orchestrator.identity.registry import Person
 
 from .routes import current_person
@@ -55,8 +56,10 @@ async def google_disconnect(person: Person = Depends(current_person)) -> dict:
 
 def _bounce(result: str, message: str = "") -> HTMLResponse:
     """Hop back to the dashboard via a same-site page, so the SameSite=Strict login cookie is sent
-    again (it isn't on the redirect coming from accounts.google.com). No script: CSP-safe."""
-    target = f"/app?google={result}"
+    again (it isn't on the redirect coming from accounts.google.com). No script: CSP-safe.
+    Absolute to PUBLIC_BASE_URL: the callback may land on GOOGLE_REDIRECT_BASE_URL (another subdomain,
+    same site), and the login cookie is host-only, so the user must end up back on the main address."""
+    target = f"{settings.public_base_url}/app?google={result}"
     body = (f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={escape(target)}">'
             f'<title>Alfred</title><p style="font-family:sans-serif">{escape(message or "Returning to Alfred")}… '
             f'<a href="{escape(target)}">continue</a></p>')

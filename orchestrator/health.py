@@ -156,6 +156,10 @@ def _housekeeping() -> None:
     db.execute("DELETE FROM access_attempts WHERE ts < strftime('%Y-%m-%dT%H:%M:%S', 'now', '-90 days')")
     # Sign-in and security events are the audit trail (exportable on the Log tab): kept a year.
     db.execute("DELETE FROM activity WHERE kind = 'access' AND ts < strftime('%Y-%m-%dT%H:%M:%S', 'now', '-365 days')")
+    # Per-machine Systems rows are refreshed every few minutes while the host/node/service exists; one
+    # untouched for a week belongs to something removed (e.g. Docker hosts after the k8s migration).
+    db.execute("DELETE FROM health WHERE (service LIKE 'host %' OR service LIKE 'node %' OR service LIKE 'svc %') "
+               "AND checked_at < strftime('%Y-%m-%dT%H:%M:%S', 'now', '-7 days')")
 
 
 async def background_loop() -> None:

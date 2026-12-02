@@ -6544,3 +6544,69 @@ async def test_health_confirms_a_failure_before_reporting_down(monkeypatch):
     assert recorded["jetson_speech"][0] is False                # still down after both re-checks
     assert calls == {"telegram": 2, "jetson_speech": 3}
     assert recorded["nas"] == (True, "ok")
+
+
+# --- Main address moves to a new hostname while an old one stays an alias ---
+
+def _twilio_request(path: str, query: str, form: dict, sig: str):
+    from urllib.parse import urlencode
+    from starlette.requests import Request
+    body = urlencode(form).encode()
+    scope = {"type": "http", "method": "POST", "path": path, "query_string": query.encode(),
+             "headers": [(b"content-type", b"application/x-www-form-urlencoded"), (b"x-twilio-signature", sig.encode())]}
+
+    async def receive():
+        return {"type": "http.request", "body": body, "more_body": False}
+    return Request(scope, receive)
+
+
+def test_twilio_signature_accepts_main_address_and_aliases(monkeypatch):
+    import asyncio
+    from fastapi import HTTPException
+    from twilio.request_validator import RequestValidator
+    from orchestrator import call_handler
+    from orchestrator.config import settings
+    cls = type(settings)
+    monkeypatch.setattr(cls, "twilio_validate_signature", property(lambda s: True), raising=False)
+    monkeypatch.setattr(cls, "twilio_auth_token", property(lambda s: "tok"), raising=False)
+    monkeypatch.setattr(cls, "public_base_url", property(lambda s: "https://alfred.example.test"), raising=False)
+    monkeypatch.setattr(cls, "public_alias_urls", property(lambda s: ("https://old.example.test",)), raising=False)
+    form = {"CallSid": "CA1", "CallStatus": "completed"}
+
+    def sign(base: str) -> str:
+        return RequestValidator("tok").compute_signature(f"{base}/twilio/status?cid=7", form)
+
+    for base in ("https://alfred.example.test", "https://old.example.test"):
+        got = asyncio.run(call_handler._validated_form(_twilio_request("/twilio/status", "cid=7", form, sign(base))))
+        assert got == form
+    with pytest.raises(HTTPException) as e:          # signed for a host that isn't ours
+        asyncio.run(call_handler._validated_form(_twilio_request("/twilio/status", "cid=7", form, sign("https://evil.example.test"))))
+    assert e.value.status_code == 403
+
+
+def test_google_redirect_can_stay_on_alias_and_bounces_to_main_address(monkeypatch):
+    from dashboard.api import google
+    from orchestrator import google_calendar
+    from orchestrator.config import settings
+    # unset -> follows PUBLIC_BASE_URL; no aliases
+    assert settings.google_redirect_base_url == settings.public_base_url
+    assert settings.public_alias_urls == ()
+    monkeypatch.setattr(type(settings), "google_redirect_base_url", property(lambda s: "https://old.example.test"), raising=False)
+    assert google_calendar.redirect_uri() == "https://old.example.test/api/google/callback"
+    # the callback may arrive on the alias; the user is sent back to the main address (host-only login cookie)
+    assert "https://alfred.example.test/app?google=linked" in google._bounce("linked").body.decode()
+
+
+def test_housekeeping_drops_stale_per_machine_health_rows():
+    from orchestrator import health
+    old = "2020-01-01T00:00:00+00:00"
+    for svc in ("host gone-box", "node gone-node", "svc web/gone"):
+        db.set_health(svc, True, "stale")
+        db.execute("UPDATE health SET checked_at = ? WHERE service = ?", (old, svc))
+    db.set_health("node fresh-node", True, "Ready")
+    db.set_health("elevenlabs_tts", True, "ok")
+    db.execute("UPDATE health SET checked_at = ? WHERE service = 'elevenlabs_tts'", (old,))   # event-based: kept
+    health._housekeeping()
+    left = {r["service"] for r in db.query("SELECT service FROM health")}
+    assert not {"host gone-box", "node gone-node", "svc web/gone"} & left
+    assert {"node fresh-node", "elevenlabs_tts"} <= left

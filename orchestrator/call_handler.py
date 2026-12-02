@@ -108,11 +108,12 @@ async def _validated_form(request: Request) -> dict[str, str]:
     form = {k: str(v) for k, v in (await request.form()).items()}
     if settings.twilio_validate_signature:
         from twilio.request_validator import RequestValidator
-        url = f"{settings.public_base_url}{request.url.path}"
-        if request.url.query:
-            url += f"?{request.url.query}"
+        suffix = request.url.path + (f"?{request.url.query}" if request.url.query else "")
         sig = request.headers.get("X-Twilio-Signature", "")
-        if not RequestValidator(settings.twilio_auth_token).validate(url, form, sig):
+        validator = RequestValidator(settings.twilio_auth_token)
+        # Twilio signs the exact URL it called: accept the main address or any configured alias.
+        bases = (settings.public_base_url, *settings.public_alias_urls)
+        if not any(validator.validate(f"{base}{suffix}", form, sig) for base in bases):
             log.warning("Rejected Twilio webhook with bad signature (%s)", request.url.path)
             raise HTTPException(status_code=403)
     return form

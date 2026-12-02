@@ -170,6 +170,14 @@ class Settings:
 
     # --- Paths / networking ---
     public_base_url: str = field(default_factory=lambda: _env("PUBLIC_BASE_URL").rstrip("/"))
+    # Older/other public hostnames that still route to Alfred (comma-separated). Twilio webhooks signed
+    # for any of them are accepted, so a webhook still configured on an old name keeps working.
+    public_alias_urls: tuple = field(default_factory=lambda: tuple(
+        u.strip().rstrip("/") for u in _env("PUBLIC_ALIAS_URLS").split(",") if u.strip()))
+    # Google OAuth redirect base. Must match the redirect URI registered on the Google OAuth client,
+    # so it can stay on an alias while PUBLIC_BASE_URL moves. Defaults to PUBLIC_BASE_URL.
+    google_redirect_base_url: str = field(default_factory=lambda: (
+        _env("GOOGLE_REDIRECT_BASE_URL") or _env("PUBLIC_BASE_URL")).rstrip("/"))
     storage_root: Path = field(default_factory=lambda: Path(_env("STORAGE_ROOT", "/data/storage")))
     db_path: Path = field(default_factory=lambda: Path(_env("DB_PATH", "/data/alfred.db")))
     tool_registry_path: Path = field(

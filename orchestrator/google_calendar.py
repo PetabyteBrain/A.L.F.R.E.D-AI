@@ -44,7 +44,7 @@ class GoogleError(RuntimeError):
 
 
 def redirect_uri() -> str:
-    return f"{settings.public_base_url}/api/google/callback"
+    return f"{settings.google_redirect_base_url}/api/google/callback"
 
 
 def _fernet() -> Fernet:
