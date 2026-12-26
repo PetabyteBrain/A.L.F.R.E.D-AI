@@ -86,8 +86,11 @@ def refresh() -> int:
         for d in deps:
             name = d["metadata"]["name"]
             spec = d.get("spec", {}).get("replicas", 1) or 0
+            if spec == 0:                # scaled to zero: switched off on purpose, neither online nor a fault
+                db.execute("DELETE FROM health WHERE service = ?", (f"svc {ns}/{name}",))
+                continue
             avail = d.get("status", {}).get("availableReplicas", 0) or 0
-            ok = avail >= spec and spec > 0
+            ok = avail >= spec
             db.set_health(f"svc {ns}/{name}", ok, f"{ns} · {avail}/{spec} ready")
             written += 1
     return written

@@ -6553,6 +6553,25 @@ async def test_health_confirms_a_failure_before_reporting_down(monkeypatch):
     assert "jetson_speech" not in recorded and calls["jetson_speech"] == 3
 
 
+def test_deployment_scaled_to_zero_is_not_a_fault(monkeypatch):
+    from orchestrator import kube
+    replicas = {"speech": 1}
+
+    def api(path):
+        if path.endswith("/nodes"):
+            return {"items": []}
+        return {"items": [{"metadata": {"name": "speech"}, "spec": {"replicas": replicas["speech"]}, "status": {}}]}
+    monkeypatch.setattr(kube, "enabled", lambda: True)
+    monkeypatch.setattr(kube, "_api", api)
+    monkeypatch.setattr(kube, "WATCH_NS", ("apps",))
+    row = "SELECT ok FROM health WHERE service = 'svc apps/speech'"
+    kube.refresh()
+    assert db.query_one(row)["ok"] == 0                  # should run but doesn't: a fault
+    replicas["speech"] = 0
+    kube.refresh()
+    assert db.query_one(row) is None                     # switched off on purpose
+
+
 async def test_elevenlabs_credits_used_up(monkeypatch):
     """No credits left: shown on Health, nobody hears a silent call, and it recovers on its own."""
     import httpx
