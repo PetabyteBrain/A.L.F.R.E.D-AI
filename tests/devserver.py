@@ -39,7 +39,7 @@ def seed() -> None:
     # demo Systems rows (the real ones come from health/homelab checks on the Pi)
     for svc, ok, detail in [
         ("claude", True, "claude-haiku-4-5 reachable"), ("telegram", True, "polling as @Demo_Bot"),
-        ("jetson_speech", True, "cuda · whisper-large-v3-turbo · voice bm_george · stt 750 ms · tts 346 ms"),
+        ("elevenlabs", True, "key valid (no user_read permission, quota unknown)"),
         ("backup", True, "last 3 h ago · snapshot + NAS(NFS) copy"),
         ("host host-b", True, "host-b: load 0.28/4 cpu · mem 19% · disk / 25% · 58°C · 11/12 containers up · up 12.2 d"),
         ("host host-h", False, "host-h: disk / 93% full"),

@@ -17,7 +17,7 @@ INTERVAL = 300  # seconds
 # or so) used to fail one probe, which then counted as "down" until the next run 5 minutes later and
 # set off a watchdog alert plus "back to normal". Now a failure is only recorded if it is still
 # failing when re-checked after RECHECK_S (both re-checks must fail).
-CONFIRM = ("claude", "telegram", "twilio", "jetson_speech")
+CONFIRM = ("claude", "telegram", "twilio", "elevenlabs", "jetson_speech")
 RECHECK_S = (30, 60)  # waits before the first and second re-check
 
 
@@ -122,9 +122,19 @@ def _as_result(res) -> tuple[bool, str]:
     return res
 
 
+def _active_probes() -> dict:
+    """The self-hosted speech server is optional: without it there is nothing to check, and a leftover
+    row from when it was used would show up as a fault."""
+    if settings.stt_tts_provider == "jetson":
+        return dict(PROBES)
+    db.execute("DELETE FROM health WHERE service = 'jetson_speech'")
+    return {name: probe for name, probe in PROBES.items() if name != "jetson_speech"}
+
+
 async def check_all() -> None:
-    results = await asyncio.gather(*(p() for p in PROBES.values()), return_exceptions=True)
-    final = {name: _as_result(res) for name, res in zip(PROBES, results)}
+    probes = _active_probes()
+    results = await asyncio.gather(*(p() for p in probes.values()), return_exceptions=True)
+    final = {name: _as_result(res) for name, res in zip(probes, results)}
     # Everything that doesn't need confirming is recorded right away.
     for name, res in final.items():
         if name not in CONFIRM or res[0]:
@@ -134,7 +144,7 @@ async def check_all() -> None:
         if not failing:
             break
         await asyncio.sleep(wait)
-        again = await asyncio.gather(*(PROBES[n]() for n in failing), return_exceptions=True)
+        again = await asyncio.gather(*(probes[n]() for n in failing), return_exceptions=True)
         for name, res in zip(failing, again):
             res = _as_result(res)
             if res[0]:

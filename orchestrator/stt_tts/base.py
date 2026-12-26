@@ -3,7 +3,7 @@
 Audio on both sides is 8 kHz mu-law, the native Twilio Media Streams format, so a provider
 never needs to know about Twilio and the call handler never needs to know about a provider.
 
-STT_TTS_PROVIDER=jetson uses the Jetson speech server (speech_server/); if it's unreachable and
+ElevenLabs is the default. STT_TTS_PROVIDER=jetson uses the optional Jetson speech server (speech_server/); if it's unreachable and
 ElevenLabs keys are configured, calls and voice notes fall back to ElevenLabs automatically.
 """
 from __future__ import annotations
@@ -61,6 +61,14 @@ def active_name() -> str:
             return "jetson"
         return "elevenlabs"
     return "elevenlabs"
+
+
+def out_of_credits() -> bool:
+    """Speech is on ElevenLabs and this month's credits are used up: calls would be silent."""
+    if active_name() != "elevenlabs":
+        return False
+    from .elevenlabs import quota_out
+    return quota_out()
 
 
 def get_provider() -> Provider:

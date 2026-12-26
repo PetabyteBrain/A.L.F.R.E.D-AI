@@ -188,7 +188,7 @@ VOICE_NOTE_SYSTEM = ("The person sent a Telegram voice message (transcribed abov
 
 
 async def _transcribe(msg, voice, person, session_id: str) -> str | None:
-    from .stt_tts.base import active_name, speech_module
+    from .stt_tts.base import active_name, out_of_credits, speech_module
     speech = speech_module()
     if not settings.speech_enabled:
         await msg.reply_text("Voice messages need speech recognition, which isn't set up. Please type instead.")
@@ -206,6 +206,10 @@ async def _transcribe(msg, voice, person, session_id: str) -> str | None:
         text, _lang = await speech.transcribe_file(data, "voice" + (".ogg" if "ogg" in mime else ".bin"), mime)
     except Exception:
         log.exception("Voice transcription failed")
+        if out_of_credits():
+            await msg.reply_text("I can't listen to voice messages at the moment: this month's speech allowance is "
+                                 "used up. Please type instead.")
+            return None
         await msg.reply_text("I couldn't listen to that one just now. Could you try again, or type it?")
         return None
     finally:

@@ -35,13 +35,15 @@ docs and the real homelab map are git-ignored (`docs/PROJECT_PLAN.md`, `CLAUDE.l
   checked twice (list + execute).
   New n8n-backed features = n8n workflow + one yaml entry, no Python changes.
 - `orchestrator/stt_tts/base.py` is the STT/TTS swap point; audio is 8 kHz mu-law end to end.
-  Production uses a Jetson (`speech_server/`, deployed to `~/alfred-speech` there, `SPEECH_BIND` in its
-  `.env`, `docker compose up -d --build`) with automatic ElevenLabs fallback.
+  Production uses ElevenLabs on the free plan (10,000 credits a month, shared with other apps): Scribe v2
+  and Flash v2.5. When the credits are used up (`stt_tts/elevenlabs.py: quota_out`), known callers hear a
+  short Twilio `<Say>`, no calls are placed, and Telegram stays on text.
+  The Jetson speech server (`speech_server/`, `STT_TTS_PROVIDER=jetson`) is optional and not running since
+  December 2026 (the Jetson runs an LLM); with it, ElevenLabs is the automatic fallback.
   Gate telephony on `settings.speech_enabled`, never on `elevenlabs_enabled`.
-  Alfred is English only: its client (`stt_tts/jetson.py`) sends no `language`, so the server defaults
-  to English for both STT and TTS. Keep it that way unless the roadmap says otherwise.
-  Voice: Kokoro `bm_george` for now; another voice may come later (roadmap #24): change
-  `KOKORO_VOICE` in the Jetson's `~/alfred-speech/.env` and `docker compose up -d`.
+  Alfred is English only. Keep it that way unless the roadmap says otherwise.
+  Voice: ElevenLabs "George" (`ELEVENLABS_VOICE_ID`; the free plan allows only premade voices over the
+  API); another voice may come later (roadmap #24).
   The speech server is multilingual-capable for a *separate* project (not Alfred): Whisper
   large-v3-turbo already does multilingual STT (pass `language=<code>` or `auto`), and non-English TTS
   uses Meta MMS-TTS (`facebook/mms-tts-<iso3>`, e.g. Greek `ell`), one VITS checkpoint per language

@@ -21,7 +21,7 @@ working on the code are in [CLAUDE.md](../CLAUDE.md).
 | Approvals | Drafts (delete/merge, emails, quotes, invoices and reminders to clients, employee changes, absences) decided by holders of `<area>.approve`; close hooks for rejected/withdrawn ones | `orchestrator/approvals.py` |
 | Tools | Declared in YAML with the permission they need, checked twice (offered + executed); built-ins, n8n webhooks, n8n API | `orchestrator/tools/` |
 | Telephony | Twilio Media Streams (8 kHz mu-law), streamed sentence-by-sentence speech | `orchestrator/call_handler.py` |
-| Speech | STT/TTS swap point; self-hosted Whisper + Kokoro on a GPU box, ElevenLabs as fallback | `orchestrator/stt_tts/`, `speech_server/` |
+| Speech | STT/TTS swap point; ElevenLabs (free plan), optionally self-hosted Whisper + Kokoro on a GPU box | `orchestrator/stt_tts/`, `speech_server/` |
 | Telegram | Long polling; text, voice notes, files, photos; validated HTML formatting | `orchestrator/telegram_handler.py` |
 | Dashboard | React 19 + Vite, served by FastAPI; no router, tabs in `App.jsx` | `dashboard/web/`, `dashboard/api/` |
 | Storage | SQLite (WAL) + recordings on disk; files/notes on a NAS over SMB | `orchestrator/db.py`, `orchestrator/nas*.py` |

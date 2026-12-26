@@ -6537,6 +6537,7 @@ async def test_health_confirms_a_failure_before_reporting_down(monkeypatch):
 
     monkeypatch.setattr(health, "PROBES", {"telegram": flaky_telegram, "jetson_speech": dead_jetson, "nas": fine})
     monkeypatch.setattr(health, "RECHECK_S", (0, 0))
+    monkeypatch.setattr(type(health.settings), "stt_tts_provider", property(lambda s: "jetson"), raising=False)
     recorded = {}
     monkeypatch.setattr(health.db, "set_health", lambda name, ok, detail="": recorded.__setitem__(name, (ok, detail)))
     await health.check_all()
@@ -6544,6 +6545,49 @@ async def test_health_confirms_a_failure_before_reporting_down(monkeypatch):
     assert recorded["jetson_speech"][0] is False                # still down after both re-checks
     assert calls == {"telegram": 2, "jetson_speech": 3}
     assert recorded["nas"] == (True, "ok")
+
+    # speech on ElevenLabs: the self-hosted server isn't probed at all
+    recorded.clear()
+    monkeypatch.setattr(type(health.settings), "stt_tts_provider", property(lambda s: "elevenlabs"), raising=False)
+    await health.check_all()
+    assert "jetson_speech" not in recorded and calls["jetson_speech"] == 3
+
+
+async def test_elevenlabs_credits_used_up(monkeypatch):
+    """No credits left: shown on Health, nobody hears a silent call, and it recovers on its own."""
+    import httpx
+    from orchestrator import call_handler
+    from orchestrator.config import settings
+    from orchestrator.stt_tts import base, elevenlabs
+    monkeypatch.setattr(type(settings), "stt_tts_provider", property(lambda s: "elevenlabs"), raising=False)
+    monkeypatch.setattr(type(settings), "elevenlabs_api_key", property(lambda s: "k"), raising=False)
+    monkeypatch.setattr(elevenlabs, "_quota_hit", None)
+    answer = {"r": httpx.Response(401, json={"detail": {"status": "quota_exceeded", "message": "0 left"}})}
+    real = httpx.AsyncClient
+    monkeypatch.setattr(elevenlabs.httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(lambda req: answer["r"]), **kw))
+    with pytest.raises(RuntimeError):
+        await elevenlabs.synthesize_voice_note("Hello")
+    assert base.out_of_credits()
+    assert await elevenlabs.ElevenLabsTTS().health() == (False, elevenlabs.QUOTA_TEXT)
+    assert db.query_one("SELECT ok FROM health WHERE service = 'elevenlabs'")["ok"] == 0
+    for name in ("twilio_enabled", "speech_enabled"):
+        monkeypatch.setattr(type(settings), name, property(lambda s: True))
+    monkeypatch.setattr(type(settings), "public_base_url", property(lambda s: "https://x.invalid"), raising=False)
+    with pytest.raises(RuntimeError, match="credits"):
+        await call_handler.place_outbound_call(1, opening_line="Hello")
+
+    # another error is not "no credits", and a success clears it
+    answer["r"] = httpx.Response(200, content=b"OggS")
+    assert await elevenlabs.synthesize_voice_note("Hello") == b"OggS"
+    assert not base.out_of_credits()
+    answer["r"] = httpx.Response(500, text="oops")
+    with pytest.raises(RuntimeError):
+        await elevenlabs.synthesize_voice_note("Hello")
+    assert not base.out_of_credits()
+    # the assumption expires, so speech is tried again after the plan renews
+    monkeypatch.setattr(elevenlabs, "_quota_hit", elevenlabs.time.monotonic() - elevenlabs.QUOTA_RETRY_S - 1)
+    assert not base.out_of_credits()
 
 
 # --- Main address moves to a new hostname while an old one stays an alias ---

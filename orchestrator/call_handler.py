@@ -32,7 +32,7 @@ from .config import settings
 from .identity import registry
 from .identity.registry import Person
 from .storage.recordings import CallRecorder
-from .stt_tts.base import Provider, get_provider
+from .stt_tts.base import Provider, get_provider, out_of_credits
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -166,7 +166,7 @@ async def inbound_voice(request: Request) -> Response:
     person = registry.resolve("call", "phone", caller)
     if person is None:
         from . import screening
-        boss = screening.accept(caller)
+        boss = None if out_of_credits() else screening.accept(caller)
         if boss is None:
             log.info("Rejected call from unregistered number %s", caller)
             return _twiml('<Reject reason="busy"/>')
@@ -179,6 +179,11 @@ async def inbound_voice(request: Request) -> Response:
     if not (settings.speech_enabled and settings.public_base_url):
         log.error("Call from %s but ElevenLabs/PUBLIC_BASE_URL not configured", person.display_name)
         return _twiml('<Reject reason="busy"/>')
+    if out_of_credits():
+        log.warning("Call from %s answered with Twilio's own voice: no speech credits left", person.display_name)
+        return _twiml('<Say voice="man" language="en-GB">I am sorry, my voice service has used up its monthly '
+                      'allowance, so I cannot talk just now. Please message me on Telegram instead. '
+                      'Goodbye.</Say><Hangup/>')
 
     sid = sessions.start_session(person.id, "call", "inbound", external_id=form.get("CallSid"))
     p = PendingCall(sid, person.id, secrets.token_urlsafe(24), _greeting(person))
@@ -235,6 +240,8 @@ async def place_outbound_call(user_id: int, *, opening_line: str, reason: str = 
                               extra_system: str | None = None, voicemail: dict | None = None) -> str:
     if not (settings.twilio_enabled and settings.speech_enabled and settings.public_base_url):
         raise RuntimeError("Telephony isn't fully configured (Twilio, ElevenLabs, PUBLIC_BASE_URL).")
+    if out_of_credits():
+        raise RuntimeError("No calls just now: this month's speech credits are used up.")
     person = registry.get_person(user_id)
     number = registry.phone_for(user_id)
     if person is None or not number:
@@ -282,6 +289,8 @@ async def place_external_call(row: dict, requester: Person, opening_line: str, b
     The session belongs to the requester (direction "external")."""
     if not (settings.twilio_enabled and settings.speech_enabled and settings.public_base_url):
         raise RuntimeError("Telephony isn't fully configured.")
+    if out_of_credits():
+        raise RuntimeError("No calls just now: this month's speech credits are used up.")
     sid = sessions.start_session(requester.id, "call", "external")
     amd = settings.voicemail_detection
     _pending[sid] = PendingCall(sid, requester.id, secrets.token_urlsafe(24), opening_line, brief, amd=amd,

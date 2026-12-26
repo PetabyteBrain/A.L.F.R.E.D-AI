@@ -5,7 +5,8 @@ messages the admins straight through the Telegram Bot API, so it works when Alfr
 Watches (over the tailnet):
 - Alfred answering at all (/healthz);
 - Alfred's own health loop still running (/internal/watchdog: last check < 15 min old);
-- the components Alfred needs: Claude, Telegram, Twilio (phone), Jetson speech.
+- the components Alfred needs: Claude, Telegram, Twilio (phone), speech (ElevenLabs, or a
+  self-hosted speech server if one is used).
 A problem is reported after it was seen on 2 runs in a row (Alfred down / hung) or 3 runs
 (a component), reminded every 6 hours while it lasts, and "back to normal" is sent when it clears.
 
@@ -38,10 +39,11 @@ RUNS_DOWN = 2            # Alfred unreachable / hung
 RUNS_COMPONENT = 3       # a component reported down
 LABELS = {"alfred": "Alfred isn't answering", "stale": "Alfred is running but his checks have stopped (hung?)",
           "claude": "the language model (Claude) is failing", "telegram": "his Telegram connection is down",
-          "twilio": "the phone line (Twilio) is down", "jetson_speech": "the Jetson speech server is down "
-                                                                       "(calls fall back to ElevenLabs)"}
+          "twilio": "the phone line (Twilio) is down",
+          "elevenlabs": "speech (ElevenLabs) is failing: no voice notes or calls",
+          "jetson_speech": "the Jetson speech server is down (calls fall back to ElevenLabs)"}
 SHORT = {"alfred": "Alfred answers again", "stale": "Alfred's checks are running again", "claude": "Claude",
-         "telegram": "Telegram", "twilio": "phone line", "jetson_speech": "Jetson speech"}
+         "telegram": "Telegram", "twilio": "phone line", "elevenlabs": "speech (ElevenLabs)", "jetson_speech": "Jetson speech"}
 
 
 def log(msg: str) -> None:

@@ -190,7 +190,7 @@ async def healthz() -> dict:
 
 
 # Components the external watchdog (infra/watchdog, on another Pi) reports on when they fail.
-WATCHDOG_COMPONENTS = ("claude", "telegram", "twilio", "jetson_speech")
+WATCHDOG_COMPONENTS = ("claude", "telegram", "twilio", "elevenlabs", "jetson_speech")
 
 
 @app.get("/internal/watchdog", include_in_schema=False)

@@ -7,8 +7,8 @@
   report, task/meeting updates) also comes as a voice note. Sign-in codes never do.
 - What is spoken: the text without Markdown, links or code; long texts are summarised for the
   ear by the model first, and the full text is always sent alongside.
-- Speech comes from the active provider (Jetson Kokoro), falling back to ElevenLabs if the
-  Jetson fails mid-request. Metered as TTS (and the summary as a small Claude call).
+- Speech comes from the active provider (ElevenLabs by default; with a self-hosted Jetson
+  server, ElevenLabs takes over if that fails mid-request). Metered as TTS (and the summary as a small Claude call).
 """
 from __future__ import annotations
 

@@ -6,6 +6,7 @@ import base64
 import contextlib
 import json
 import logging
+import time
 from typing import AsyncIterator
 from urllib.parse import urlencode
 
@@ -21,6 +22,29 @@ log = logging.getLogger(__name__)
 API = "https://api.elevenlabs.io"
 STT_WS = "wss://api.elevenlabs.io/v1/speech-to-text/realtime"
 BATCH_BYTES = 800  # 100 ms of 8 kHz mu-law per websocket message
+QUOTA_RETRY_S = 6 * 3600   # after "no credits left", assume it for this long, then try again
+QUOTA_TEXT = "the monthly ElevenLabs credits are used up"
+_quota_hit: float | None = None      # time.monotonic() of the last "no credits left" answer
+
+
+def quota_out() -> bool:
+    """ElevenLabs recently said the plan's credits are used up (nothing can be heard or spoken)."""
+    return _quota_hit is not None and time.monotonic() - _quota_hit < QUOTA_RETRY_S
+
+
+def _worked(service: str, detail: str = "ok") -> None:
+    global _quota_hit
+    _quota_hit = None
+    db.set_health(service, True, detail)
+
+
+def _failed(service: str, detail: str, body: str = "") -> None:
+    global _quota_hit
+    if "quota_exceeded" in body or "quota_exceeded" in detail:
+        _quota_hit = time.monotonic()
+        detail = QUOTA_TEXT
+        db.set_health("elevenlabs", False, detail)
+    db.set_health(service, False, detail)
 
 
 class ElevenLabsSTT(STTStream):
@@ -61,7 +85,7 @@ class ElevenLabsSTT(STTStream):
                     db.set_health("elevenlabs_stt", True, "session ok")
                 elif "error" in kind or kind in ("quota_exceeded", "rate_limited"):
                     log.error("ElevenLabs STT %s: %s", kind, msg.get("error"))
-                    db.set_health("elevenlabs_stt", False, f"{kind}: {msg.get('error', '')}")
+                    _failed("elevenlabs_stt", f"{kind}: {msg.get('error', '')}")
         except websockets.ConnectionClosed:
             pass
         except Exception:
@@ -105,9 +129,9 @@ class ElevenLabsTTS(TTS):
             ) as r:
                 if r.status_code >= 400:
                     body = (await r.aread())[:300]
-                    db.set_health("elevenlabs_tts", False, f"HTTP {r.status_code}")
+                    _failed("elevenlabs_tts", f"HTTP {r.status_code}", body.decode(errors="replace"))
                     raise RuntimeError(f"ElevenLabs TTS {r.status_code}: {body!r}")
-                db.set_health("elevenlabs_tts", True, "ok")
+                _worked("elevenlabs_tts")
                 async for chunk in r.aiter_bytes():
                     if chunk:
                         yield chunk
@@ -115,6 +139,8 @@ class ElevenLabsTTS(TTS):
     async def health(self) -> tuple[bool, str]:
         if not settings.elevenlabs_api_key:
             return False, "not configured"
+        if quota_out():
+            return False, QUOTA_TEXT
         try:
             async with httpx.AsyncClient(timeout=10) as c:
                 r = await c.get(f"{API}/v1/user/subscription", headers={"xi-api-key": settings.elevenlabs_api_key})
@@ -140,8 +166,9 @@ async def transcribe_file(data: bytes, filename: str = "voice.ogg", mime: str = 
         r = await c.post(f"{API}/v1/speech-to-text", headers={"xi-api-key": settings.elevenlabs_api_key},
                          data={"model_id": BATCH_STT_MODEL}, files={"file": (filename, data, mime)})
     if r.status_code >= 400:
-        db.set_health("elevenlabs_stt", False, f"batch HTTP {r.status_code}")
+        _failed("elevenlabs_stt", f"batch HTTP {r.status_code}", r.text)
         raise RuntimeError(f"ElevenLabs STT {r.status_code}: {r.text[:200]}")
+    _worked("elevenlabs_stt")
     j = r.json()
     return (j.get("text") or "").strip(), j.get("language_code") or ""
 
@@ -154,6 +181,7 @@ async def synthesize_voice_note(text: str) -> bytes:
                          headers={"xi-api-key": settings.elevenlabs_api_key},
                          json={"text": text, "model_id": settings.elevenlabs_tts_model})
     if r.status_code >= 400:
-        db.set_health("elevenlabs_tts", False, f"HTTP {r.status_code}")
+        _failed("elevenlabs_tts", f"HTTP {r.status_code}", r.text)
         raise RuntimeError(f"ElevenLabs TTS {r.status_code}: {r.text[:200]}")
+    _worked("elevenlabs_tts")
     return r.content

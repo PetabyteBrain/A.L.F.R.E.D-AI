@@ -32,8 +32,8 @@ reach a person: **ring his phone number**, **message him on Telegram** (text, vo
 he places calls, keeps the diary, files documents, chases tasks, runs the CRM and invoicing, and tells you
 every morning what the day holds.
 
-Everything runs at home: one Docker container on a Raspberry Pi 5, speech recognition and synthesis on a
-Jetson Orin, files on a TrueNAS box, automations in n8n. The language model is Claude, chosen by the admins on
+Everything runs at home: one container on a Raspberry Pi, files on a TrueNAS box, automations in n8n. Speech
+recognition and synthesis use ElevenLabs (its free plan is enough). The language model is Claude, chosen by the admins on
 the Settings tab. Only people in the registry get answers; unknown callers can leave a message, and everyone
 else is ignored without a reply.
 
@@ -41,7 +41,7 @@ else is ignored without a reply.
 |---|---|
 | 📞 **Reachable everywhere** | Phone (Twilio media streams, replies spoken sentence by sentence as they stream in), Telegram, email, web chat. Conversations can follow you across channels. |
 | 🧠 **Does real work** | Reminders, calendar, calls on your behalf, meetings, email with approval, notes and files on the NAS, market analyses, CRM, quotes and Swiss QR-bill invoices, work boards, employee time off. |
-| 🏠 **Runs on your hardware** | Self-hosted Whisper + Kokoro on a Jetson (ElevenLabs only as a fallback), SQLite, nightly verified backups with a monthly automatic restore test. |
+| 🏠 **Runs on your hardware** | SQLite, optional self-hosted speech (Whisper + Kokoro on a Jetson, `speech_server/`), nightly verified backups with a monthly automatic restore test. |
 | 🔒 **Private by design** | Registry-only access, named permissions and roles, verified connections, dashboard 2FA, approvals for anything that leaves the house, data export and deletion per person. |
 
 ### At a glance
@@ -120,7 +120,7 @@ flowchart LR
   ID -->|known and permitted| AC[Agent Core: Claude]
   ID -->|unknown caller| SC[Call screening, no tools]
   ID -->|anyone else| X[Dropped silently]
-  TW <-->|STT and TTS, mu-law 8 kHz| J[Jetson: Whisper + Kokoro]
+  TW <-->|STT and TTS, mu-law 8 kHz| J[ElevenLabs]
   AC --> TOOLS[Tools, permission-checked]
   TOOLS --> N8N[n8n]
   TOOLS --> GC[Google Calendar]
@@ -134,9 +134,9 @@ flowchart LR
 
 ```
 Phone ──► Twilio ──► /twilio/voice ─► identity ─┬─► <Stream> ─► /twilio/stream (WS), mu-law 8k
-                                    unknown no. ─┘     ├─► Jetson Whisper (STT)   ┐ ElevenLabs as
-                                    (screening:        ├─► Agent Core (Claude)    │ automatic
-                                     no tools)         └─◄ Jetson Kokoro (TTS)    ┘ fallback
+                                    unknown no. ─┘     ├─► ElevenLabs Scribe (STT)
+                                    (screening:        ├─► Agent Core (Claude)
+                                     no tools)         └─◄ ElevenLabs Flash (TTS)
 Telegram ◄─► long polling ─► identity ─► Agent Core   (voice notes, files, photos)
 Dashboard (React) ─► /api/* (Argon2 login + 2FA, server-side sessions) ─► SQLite + /data/storage
                      /api/chat/stream (SSE)
@@ -157,7 +157,7 @@ How it fits together (components, data flow, security model, operations): [docs/
 | Language model | Anthropic Claude (Haiku 4.5 by default; Sonnet 5.5, Opus 5.5 and Fable 5.1 selectable, separately for calls), prompt caching, tool use |
 | Backend | Python, FastAPI + uvicorn, SQLite with FTS5 search, background loops for calls, reminders, briefings and follow-ups |
 | Telephony | Twilio Programmable Voice with media streams over WebSocket, stereo call recording |
-| Speech | Self-hosted on a Jetson Orin: Whisper large-v3-turbo (STT) and Kokoro `bm_george` (TTS); ElevenLabs as automatic fallback |
+| Speech | ElevenLabs: Scribe v2 (STT) and Flash v2.5 (TTS); optionally self-hosted Whisper + Kokoro, with ElevenLabs as fallback |
 | Messaging and mail | python-telegram-bot, SMTP out + inbound webhook (e.g. Maileroo), branded HTML templates |
 | Dashboard | React 19 + Vite, strict CSP, server-side sessions, two-factor sign-in (authenticator app or Telegram) |
 | Documents | reportlab + qrbill (Swiss QR-bill invoices), openpyxl, pypdf, LibreOffice previews |
@@ -182,7 +182,7 @@ How it fits together (components, data flow, security model, operations): [docs/
 | 2 | n8n full REST API tools + role-gated registry + `echo_test` | live |
 | 3 | Twilio Media Streams + ElevenLabs STT/TTS + stereo recording | live |
 | 4 | Dashboard + additions (people, calls for others, calendar, usage, web chat, reminders, briefing, voice notes, memory, verification, quiet hours, task follow-ups) | live |
-| 5 | Self-hosted speech on the Jetson Orin (Whisper large-v3-turbo + Kokoro `bm_george`) | live; `speech_server/`, ElevenLabs as fallback |
+| 5 | Self-hosted speech on the Jetson Orin (Whisper large-v3-turbo + Kokoro `bm_george`) | built, now optional (`speech_server/`): speech runs on ElevenLabs since December 2026 |
 | 6 | NAS (TrueNAS over SMB): notes, lists, files, company to-do, receipts, second backup, recordings after 14 days | live |
 | 7 | Market analysis (+ optional SearXNG), Alfred's own email (SMTP + inbound webhook), escalation to the team, Mail tab with groups and tags | live |
 
