@@ -14,7 +14,6 @@ CLAUDE.local.md
 docs/PROJECT_PLAN.md
 docs/archive/
 orchestrator/homelab.yaml
-infra/backup.env
 .env.*
 !.env.example
 orchestrator/company_profile.md

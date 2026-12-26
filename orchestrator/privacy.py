@@ -12,7 +12,7 @@ Deletion is asked for by the person on Profile and carried out by an admin (Peop
 Usage/cost rows are kept without the name (bookkeeping). Employee records and absences (orchestrator/employees.py)
 are business records with a legal retention period: they are in the export but stay on deletion (an erased
 account is unlinked from its employee record); CRM records are the company's, not the person's. Backups: database snapshots age out
-of the Jetson within 14 days; recordings already in the backup within the retention period.
+of the NAS backup after 14 nights; recordings already in the backup within the retention period.
 """
 from __future__ import annotations
 

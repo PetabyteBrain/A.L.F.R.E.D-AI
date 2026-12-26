@@ -1,10 +1,10 @@
-"""Monthly restore test, run by infra/restore-drill.sh in a throwaway container:
+"""Thorough restore test, to run by hand in a throwaway container (the monthly CronJob does a shorter one):
 
     docker run --rm --network none -v <drill dir>:/drill -e DB_PATH=/drill/alfred.db \\
         -e STORAGE_ROOT=/drill/storage -e LIVE_COUNTS='{...}' alfred:latest python -m orchestrator.restore_drill
 
 The drill directory holds the newest database snapshot and a few recordings, all fetched back
-from the Jetson (the real off-device copy). Checks that the copy is intact, that today's code can
+from the NAS. Checks that the copy is intact, that today's code can
 open and migrate it, that Alfred's web app answers on top of it, that the sample recordings play,
 and that it is not missing much compared with the live database. No network, no secrets: nothing
 in here can message or call anyone. Prints one JSON line: {"ok": bool, "detail": str}.

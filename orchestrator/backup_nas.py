@@ -1,18 +1,17 @@
-"""Second off-device backup copy on the NAS (the first goes to the Jetson, infra/backup.sh).
+"""Backup copy on the NAS over SMB, and its health row "backup_nas".
 
     python -m orchestrator.backup_nas copy <snapshot file name> < .env
     python -m orchestrator.backup_nas fetch           -> newest copy back into /data/restore-drill-nas
-                                                         (monthly restore test, infra/restore-drill.sh)
 
-Run by infra/backup.sh right after the Jetson copy, inside the container (SMB via smbprotocol).
+The nightly CronJob (infra/README-backup.md) copies over NFS and only uses report/health_now from here;
+copy and fetch are for running by hand (SMB via smbprotocol).
 Target: NAS_BACKUP_PATH in the personal share (default `.alfred-backups`), reachable only by
 alfred-ai and the owner, never through Alfred's own file tools (hidden folder).
   db/       the verified SQLite snapshot          (kept 30 days)
   storage/  recordings + transcripts, only new or changed files are sent  (audio kept 97 days,
-            like the Jetson: Alfred deletes his own copy after RECORDING_RETENTION_DAYS)
+            Alfred deletes his own copy after RECORDING_RETENTION_DAYS)
   config/   .env (from stdin), so a restore needs nothing else
-Deletion protection comes from the TrueNAS snapshots of the dataset (SMB users can't touch them),
-the counterpart of the Jetson's no-delete key. Result recorded as health row "backup_nas".
+Result recorded as health row "backup_nas".
 """
 from __future__ import annotations
 
@@ -144,7 +143,7 @@ def report(ok: bool, detail: str) -> None:
     db.set_health("backup_nas", *health_now())
     if not ok:
         from .backup import _alert_admins
-        _alert_admins(f"⚠️ Alfred's backup copy to the NAS failed: {detail[:300]} (the Jetson copy is separate)")
+        _alert_admins(f"⚠️ Alfred's backup copy to the NAS failed: {detail[:300]}")
 
 
 def health_now() -> tuple[bool, str]:

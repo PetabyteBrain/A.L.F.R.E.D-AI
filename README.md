@@ -95,7 +95,7 @@ Every area in one table: what it does and where you use it.
 | Automations | Full n8n API for the admin, webhook tools, async results via callback | any channel |
 | Quiet hours | Household default (22:00-07:00) + per person; calls others asked for wait, messages go silent, "urgent" overrides | Profile |
 | Homelab | Status of all Pis, the Jetson and their containers, logs, confirmed restarts (admin), Minecraft players; alerts when something breaks; monthly update report (packages, security fixes, newer images, reboots; report only). An external watchdog on another machine alerts if Alfred himself is down | any channel (admin), Systems |
-| Backups | Nightly verified database snapshot + recordings + `.env` to the Jetson (no-delete key) and to the NAS (snapshot-protected); monthly automatic restore test of both copies (`infra/README-backup.md`) | automatic, Systems |
+| Backups | Nightly verified database snapshot + recordings to the NAS; monthly automatic restore test (`infra/README-backup.md`) | automatic, Systems |
 | AI model & billing | Two Anthropic API keys in .env; admins pick on the Settings tab which key is billed, which Claude model answers (Haiku 4.5, Sonnet 5.5, Opus 5.5, Fable 5.1) and how hard it thinks, plus a separate model for phone calls; Usage shows cost per key | Settings (admin) |
 | Safety & privacy | Date resolver ("next Friday", "the 15th" → exact dates) and a weekday/date check before Alfred acts on anything, registry-only access, roles, code verification of new connections, dashboard 2FA (authenticator app or Telegram code), call audio deleted after 90 days, "download / delete my data", monthly cost budgets with admin alerts, behaviour checks against the real model | everywhere |
 | Continuity | Optional: Alfred sees your last few messages from your other channels (12 h), so a call can pick up a Telegram thread | Profile |
@@ -317,8 +317,7 @@ git archive HEAD | ssh user@server 'tar -xf - -C ~/alfred'
 ssh user@server 'cd ~/alfred && docker compose up -d --build'
 ```
 
-Files that stay on the server and are never in git: `.env`, `data/`, `orchestrator/homelab.yaml`,
-`infra/backup.env` (`BACKUP_TARGET=user@backup-host`).
+Files that stay on the server and are never in git: `.env`, `data/`, `orchestrator/homelab.yaml`.
 
 Schema changes migrate themselves on start (`db.init_db`); take a DB snapshot into
 `data/backups/` first. Never pipe the archive into an ssh call that also runs

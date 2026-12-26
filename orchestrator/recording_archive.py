@@ -4,8 +4,8 @@ New recordings are written locally (a NAS hiccup must never break a call). Once 
 recording older than RECORDINGS_TO_NAS_AFTER_DAYS (default 14; 0 = off) has its session folder
 (audio.wav + transcript.json) copied to NAS_RECORDINGS_PATH in the personal share (default
 `.alfred-recordings`, hidden: only reachable through Alfred), checked by size, and removed from
-the Pi. `recordings.file_path` then starts with "nas:". The Jetson backup keeps its copy until its
-own 97-day prune (it never deletes), so a recording sits on two devices for the whole retention.
+the Pi. `recordings.file_path` then starts with "nas:". The nightly backup keeps its own copy
+on the NAS until its 97-day prune.
 
 Everything that reads or deletes recordings goes through `read_bytes` / `delete` here.
 """

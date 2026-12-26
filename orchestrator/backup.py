@@ -1,13 +1,13 @@
-"""Nightly backups: consistent SQLite snapshot here, shipped off-device by infra/backup.sh.
+"""Nightly backups: consistent SQLite snapshot here, copied to the NAS by the CronJob apps/alfred-backup.
 
     python -m orchestrator.backup snapshot          -> verified copy in /data/backups/nightly, prints its path
     python -m orchestrator.backup report ok "..."   -> records success (Systems shows its age)
     python -m orchestrator.backup report fail "..." -> records failure + Telegram alert to admins
     python -m orchestrator.backup drill ok|fail "..." -> result of the monthly restore test
-                                                        (infra/restore-drill.sh)
+                                                        (CronJob apps/alfred-restore-drill)
     python -m orchestrator.backup live-counts       -> row counts of the live DB (to compare)
 
-These run in a one-off process (docker compose exec), where the Telegram bot is not running, so
+These run in a one-off process (the CronJob's pod), where the Telegram bot is not running, so
 the alert goes straight to the Bot API instead of through telegram_handler.
 """
 from __future__ import annotations
@@ -115,7 +115,7 @@ def drill_report(ok: bool, detail: str) -> None:
 def drill_health() -> tuple[bool, str]:
     st = db.get_setting(_DRILL_KEY) or {}
     if not st.get("at"):
-        return False, "not run yet (infra/restore-drill.sh, 1st of the month)"
+        return False, "not run yet (1st of the month)"
     age = datetime.now(timezone.utc) - datetime.fromisoformat(st["at"])
     when = f"{age.days} d ago" if age.days else "today"
     if not st.get("ok"):

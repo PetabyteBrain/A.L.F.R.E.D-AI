@@ -96,5 +96,4 @@ Email ─► provider ─► /mail/inbound/<token> (validated once) ─► sende
 | `orchestrator/homelab.yaml` | the hosts Alfred may check (template: `homelab.example.yaml`) |
 | `orchestrator/company_profile.md` | public company information Alfred answers outside email from (template: `company_profile.example.md`) |
 | `orchestrator/mail_assets/company-banner.png` | the company's email banner (make it with `make_banners.py`; neutral example tracked) |
-| `infra/backup.env` | `BACKUP_TARGET=user@backup-host` for the backup scripts |
 | `data/` | database, recordings, backups |

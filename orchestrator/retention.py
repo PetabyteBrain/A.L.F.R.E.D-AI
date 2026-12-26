@@ -4,8 +4,8 @@ Call audio is deleted RECORDING_RETENTION_DAYS after the call (default 90; 0 = k
 The transcript (DB + transcript.json) stays until someone deletes it; the recording row stays
 with `deleted_at` set, so the Archive can say why there is no audio any more.
 
-Backups: the Jetson's own crontab deletes audio.wav files a week after this limit
-(infra/README-backup.md), because the Pi's backup key may never delete anything there.
+Backups: the nightly CronJob deletes audio.wav files on the NAS a week after this limit
+(infra/README-backup.md).
 """
 from __future__ import annotations
 

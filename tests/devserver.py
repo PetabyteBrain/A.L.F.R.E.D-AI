@@ -40,7 +40,7 @@ def seed() -> None:
     for svc, ok, detail in [
         ("claude", True, "claude-haiku-4-5 reachable"), ("telegram", True, "polling as @Demo_Bot"),
         ("jetson_speech", True, "cuda · whisper-large-v3-turbo · voice bm_george · stt 750 ms · tts 346 ms"),
-        ("backup", True, "last 3 h ago · db 408K + 30 recording files -> Jetson"),
+        ("backup", True, "last 3 h ago · snapshot + NAS(NFS) copy"),
         ("host host-b", True, "host-b: load 0.28/4 cpu · mem 19% · disk / 25% · 58°C · 11/12 containers up · up 12.2 d"),
         ("host host-h", False, "host-h: disk / 93% full"),
         ("host jetson", True, "jetson: load 0.02/6 cpu · mem 69% · disk / 47% /ssd 6% · 50°C · 1/1 containers up"),

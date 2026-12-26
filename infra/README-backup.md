@@ -1,61 +1,31 @@
 # Alfred backups
 
-**What:** every night at 03:30 (Pi 5 crontab) `infra/backup.sh`:
+Alfred runs in the K3s cluster and is backed up to the NAS only. (Until October 2026 the Pi 5 copied
+everything to the Jetson; that copy, its key and its scripts were removed on 2026-12-26.)
 
-1. takes an online, integrity-checked SQLite snapshot (`python -m orchestrator.backup snapshot`)
-   into `data/backups/nightly/` on the Pi (last 3 kept there);
-2. copies the snapshot, all recordings (`data/storage/`) and `.env` to the Jetson:
-   `/ssd/backups/alfred/{db,storage,config}` (NVMe);
-3. reports the result to Alfred: Systems shows "backup" with the age of the last good run
-   (red after 26 h), and admins get a Telegram message if a run fails.
+**What:** the CronJob `apps/alfred-backup` runs every night at 03:30 UTC (manifest `alfred-backup.yaml` in the
+`k8s-migration` repo):
 
-**Access:** the Pi uses a dedicated key `~/.ssh/alfred_backup`. On the Jetson it is pinned in
-`~/.ssh/authorized_keys` to `command="rrsync -no-del /ssd/backups/alfred",restrict`, so it can
-only write into that folder and can never delete or overwrite history elsewhere.
+1. takes an online, integrity-checked SQLite snapshot (`python -m orchestrator.backup snapshot`);
+2. copies it to the NAS volume `alfred-backup-nfs` and compares the copy (the newest 14 are kept);
+3. copies new or changed recordings and transcripts (`/data/storage`) to `storage/` on the same volume;
+   audio is deleted there after 97 days, a week after Alfred's own limit (`RECORDING_RETENTION_DAYS`=90);
+4. reports the result to Alfred: Systems shows the age of the last good run (red after 26 h).
 
-**Retention:** the Jetson prunes database snapshots older than 14 days and call audio older than
-97 days (Alfred deletes its own copy after `RECORDING_RETENTION_DAYS`=90; the backup follows a week
-later) with its own crontab, so a broken or wiped Pi can't take the history down with it:
+Calls older than `RECORDINGS_TO_NAS_AFTER_DAYS` are moved by Alfred himself to `.alfred-recordings` in the
+personal NAS share (`orchestrator/recording_archive.py`).
 
-```
-15 4 * * * find /ssd/backups/alfred/db -name "*.db" -mtime +14 -delete
-20 4 * * * find /ssd/backups/alfred/storage -name "audio.wav" -mtime +97 -delete
-```
-`config/.env` holds Alfred's secrets (mode 600, readable by `user` only).
+**Secrets** are not in this backup. They are Kubernetes Secrets, saved with the cluster's etcd snapshots.
 
-## Restore (new SD card / new Pi)
+**Monthly restore test:** the CronJob `apps/alfred-restore-drill` opens the newest snapshot on the 1st at
+04:30 UTC, checks its integrity and that it has users. Systems shows it as "Restore test (monthly)".
+
+## Run a backup now
 
 ```bash
-# on the new Pi, after cloning/deploying ~/alfred
-rsync -a user@100.64.0.6:/ssd/backups/alfred/storage/ ~/alfred/data/storage/
-scp user@100.64.0.6:/ssd/backups/alfred/config/.env ~/alfred/.env && chmod 600 ~/alfred/.env
-ls /ssd/backups/alfred/db/            # (on the Jetson) pick the newest alfred-*.db
-scp user@100.64.0.6:/ssd/backups/alfred/db/alfred-<newest>.db ~/alfred/data/alfred.db
-cd ~/alfred && docker compose up -d --build
+kubectl -n apps create job alfred-backup-manual-$(date +%s) --from=cronjob/alfred-backup
 ```
 
-## Second copy on the NAS
+## Restore
 
-Right after the Jetson copy, `backup.sh` sends the same snapshot, the recordings (only new or
-changed files) and `.env` to the NAS: `Alfred_Personal/.alfred-backups/{db,storage,config}`
-(`orchestrator/backup_nas.py`, `NAS_BACKUP_PATH`). DB copies are kept 30 days, audio 97 days.
-Systems shows it as "Backups · NAS". Protection against deletion comes from the TrueNAS
-periodic snapshots of the Alfred_Personal dataset. To restore from the NAS, copy those three
-folders back the same way as from the Jetson (any SMB client, e.g. the NAS web shell or a laptop).
-
-## Monthly restore test
-
-`infra/restore-drill.sh` runs on the 1st of each month at 04:30 (Pi crontab):
-
-```
-30 4 1 * * /home/user/alfred/infra/restore-drill.sh >> /home/user/alfred/data/backups/restore-drill.log 2>&1
-```
-
-It fetches the newest snapshot and the 3 newest recordings back from the Jetson, checks the
-recordings match the originals, and opens everything in a throwaway container without network or
-secrets (`orchestrator/restore_drill.py`). Then the same for the NAS copy: the alfred container
-fetches it into `data/restore-drill-nas` (`python -m orchestrator.backup_nas fetch`, which also
-compares the recordings) and it is opened the same way. Both must pass. The result shows on Systems as "Restore test
-(monthly)"; admins get a Telegram message if it fails. Run it by hand the same way.
-
-Run a backup by hand: `~/alfred/infra/backup.sh` (log: `~/alfred/data/backups/backup.log`).
+See "Backup & restore" in the homelab wiki, section Alfred.

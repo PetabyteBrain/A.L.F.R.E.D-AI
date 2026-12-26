@@ -240,10 +240,10 @@ docs and the real homelab map are git-ignored (`docs/PROJECT_PLAN.md`, `CLAUDE.l
   defaults to the person's voice mode. Pass `voice=False` for anything secret (sign-in codes).
 
 ## Ops
-- Backups: `infra/backup.sh` (Pi crontab 03:30; target in git-ignored `infra/backup.env`) + `orchestrator/backup.py`; restore in
+- Backups: CronJob `apps/alfred-backup` (to the NAS only; manifest in the `k8s-migration` repo) + `orchestrator/backup.py`; see
   `infra/README-backup.md`. Shell scripts must stay LF (`.gitattributes`; this PC has autocrlf).
-- Monthly restore test: `infra/restore-drill.sh` (Pi crontab, 1st 04:30) -> `orchestrator/restore_drill.py`
-  in a throwaway container, for the Jetson copy and the NAS copy (`backup_nas fetch`). Recording retention: `orchestrator/retention.py` (+ Jetson crontab).
+- Monthly restore test: CronJob `apps/alfred-restore-drill`; a more thorough one by hand: `orchestrator/restore_drill.py`.
+  Recording retention: `orchestrator/retention.py`.
 - Budgets: `orchestrator/budgets.py` (warnings to admins only). Data export/deletion:
   `orchestrator/privacy.py`; a new table holding personal data must be added to `collect` and `erase`
   (the personal NAS folder is already included).
